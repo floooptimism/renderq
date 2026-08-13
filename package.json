@@ -1,0 +1,27 @@
+{
+  "name": "job-queue",
+  "version": "0.0.0",
+  "description": "A simple job queuing project, for refresher purposes.",
+  "license": "ISC",
+  "author": "Felix Heimer",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.2.0",
+    "tsx": "^4.23.12",
+    "typescript": "^7.0.2"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  },
+  "dependencies": {
+    "dotenv": "^17.4.2",
+    "fastify": "^5.11.3",
+    "zod": "^4.4.3"
+  }
+}

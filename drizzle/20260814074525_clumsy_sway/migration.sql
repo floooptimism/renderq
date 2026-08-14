@@ -1,0 +1,8 @@
+CREATE TYPE "job_type" AS ENUM('RESIZE_IMAGE', 'CROP_IMAGE', 'ROTATE_IMAGE', 'CONVERT_IMAGE', 'COMPRESS_IMAGE', 'BLUR_IMAGE', 'SHARPEN_IMAGE', 'GRAYSCALE_IMAGE', 'COMPOSITE_IMAGE', 'GENERATE_THUMBNAIL');--> statement-breakpoint
+CREATE TABLE "jobs" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "jobs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"max_attempts" integer NOT NULL,
+	"attempted" integer DEFAULT 0 NOT NULL,
+	"type" "job_type",
+	"payload" json
+);

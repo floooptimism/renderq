@@ -8,11 +8,17 @@
   "main": "index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
+    "dev:api": "tsx watch src/index.ts",
+    "docker:deps": "docker compose run --rm --no-deps api npm install && docker compose restart api worker",
     "start": "tsx src/index.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "drizzle:generate": "drizzle-kit generate",
+    "drizzle:migrate": "drizzle-kit migrate"
   },
   "devDependencies": {
     "@types/node": "^26.2.0",
+    "@types/pg": "^8.21.0",
+    "drizzle-kit": "^1.0.0-rc.4",
     "tsx": "^4.23.12",
     "typescript": "^7.0.2"
   },
@@ -21,7 +27,9 @@
   },
   "dependencies": {
     "dotenv": "^17.4.2",
+    "drizzle-orm": "^1.0.0-rc.4",
     "fastify": "^5.11.3",
+    "pg": "^8.23.0",
     "zod": "^4.4.3"
   }
 }

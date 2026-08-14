@@ -1,4 +1,5 @@
-import { integer, pgTable, pgEnum, json } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { integer, pgTable, pgEnum, json, text, timestamp, index } from "drizzle-orm/pg-core";
 
 export const jobTypeEnum = pgEnum("job_type", [
   "RESIZE_IMAGE",
@@ -13,10 +14,24 @@ export const jobTypeEnum = pgEnum("job_type", [
   "GENERATE_THUMBNAIL",
 ]);
 
+export const jobStatusEnum = pgEnum("job_status", [
+  "QUEUED",
+  "PROCESSING",
+  "COMPLETED",
+  "FAILED",
+]);
+
 export const jobsTable = pgTable("jobs", {
   id: integer().primaryKey().generatedAlwaysAsIdentity(),
   max_attempts: integer().notNull(),
   attempted: integer().notNull().default(0),
-  type: jobTypeEnum(),
-  payload: json()
-});
+  type: jobTypeEnum().notNull(),
+  payload: json().notNull(),
+  status: jobStatusEnum().notNull().default("QUEUED"),
+  locked_by: text(),
+  locked_at: timestamp({withTimezone: true}),
+  created_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  completed_at: timestamp({ withTimezone: true }),
+}, (table) => [
+  index("jobs_queued_idx").on(table.id).where(sql`${table.status} = 'QUEUED'`)
+]);

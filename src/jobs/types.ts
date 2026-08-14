@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import type { JobPayloadSchemaMap } from "./schemas.js";
 
-export type JobStatus = "queued" | "processing" | "completed" | "failed";
+export type JobStatus = "QUEUED" | "PROCESSING" | "COMPLETED" | "FAILED";
 
 export const JobType = {
   RESIZE_IMAGE: "RESIZE_IMAGE",

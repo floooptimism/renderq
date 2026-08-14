@@ -27,9 +27,10 @@ fastify.post("/jobs", async (request, reply) => {
       maxAttempts: result.data.maxAttempts
     });
     responseData = { ...result.data, jobId: job!.id } as unknown;
+    reply.status(200);
+  }else { 
+    reply.status(400);
   }
-
-  result.success ? reply.status(200) : reply.status(400);
 
   return result.success
     ? { message: "Job created successfully", data: responseData }

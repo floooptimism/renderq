@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "dev:api": "tsx watch src/index.ts",
+    "dev:worker": "tsx watch src/worker.ts",
     "docker:deps": "docker compose run --rm --no-deps api npm install && docker compose restart api worker",
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",

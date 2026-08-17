@@ -1,5 +1,5 @@
 {
-  "name": "job-queue",
+  "name": "backend",
   "version": "0.0.0",
   "description": "A simple job queuing project, for refresher purposes.",
   "license": "ISC",
@@ -22,9 +22,6 @@
     "drizzle-kit": "^1.0.0-rc.4",
     "tsx": "^4.23.12",
     "typescript": "^7.0.2"
-  },
-  "allowScripts": {
-    "esbuild@0.28.2": true
   },
   "dependencies": {
     "dotenv": "^17.4.2",

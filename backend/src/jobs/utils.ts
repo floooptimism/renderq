@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "../db/db.js";
-import { jobsTable } from "../db/schema.js";
+import { jobsTable } from "../db/schemas.js";
 import type { CreateJobInput, JobPayload, JobStatus, JobType } from "./types.js";
 import {
   getHandlerForJobType,

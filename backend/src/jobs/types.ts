@@ -28,4 +28,5 @@ export type CreateJobInput<T extends JobType> = {
   type: T;
   maxAttempts: number;
   payload: JobPayload<T>;
+  imageSessionId: number;
 };

@@ -16,6 +16,7 @@ export async function enqueueJob<T extends JobType>(input: CreateJobInput<T>) {
       type: input.type,
       max_attempts: input.maxAttempts,
       payload: input.payload,
+      image_session_id: input.imageSessionId,
     })
     .returning();
 

@@ -40,6 +40,9 @@
     "noUncheckedSideEffectImports": true,
     "moduleDetection": "force",
     "skipLibCheck": true,
+    "paths": {
+      "fastify": ["./node_modules/fastify"]
+    }
   },
   "include": ["src"]
 }

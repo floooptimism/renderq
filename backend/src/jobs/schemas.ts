@@ -87,6 +87,7 @@ const createJobVariant = <T extends JobType>(
   type: z.literal(type),
   maxAttempts: z.number().int().positive().default(3),
   payload,
+  imageSessionId: z.number().int().positive(),
 });
 
 export const CreateJobSchema = z.discriminatedUnion("type", [

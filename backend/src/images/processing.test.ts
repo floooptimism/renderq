@@ -133,6 +133,25 @@ function mockPersistence(
   }
 }
 
+function mockPersistenceFailure(
+  t: TestContext,
+  mode: "throw" | "no-row",
+): void {
+  t.mock.method(db, "update", () => ({
+    set: () => ({
+      where: () => ({
+        returning: async () => {
+          if (mode === "throw") {
+            throw new Error("database unavailable")
+          }
+
+          return []
+        },
+      }),
+    }),
+  }) as never)
+}
+
 async function rawPixels(path: string): Promise<Buffer> {
   return sharp(path).removeAlpha().raw().toBuffer()
 }
@@ -262,6 +281,77 @@ test("convert changes the current path and MIME type for every output encoder", 
         rm(storageRoot, { recursive: true, force: true }),
       ),
     )
+  }
+})
+
+test("format-changing conversion restores the prior current file when persistence fails", async (t) => {
+  const fixture = await createFixture(204)
+  const replacementPath = join(fixture.storageRoot, "session-204/current.webp")
+  mockPersistenceFailure(t, "throw")
+
+  try {
+    await assert.rejects(
+      executeImageOperation("CONVERT_IMAGE", {
+        imageSession: fixture.session,
+        payload: { format: "webp", quality: 80 },
+        storageRoot: fixture.storageRoot,
+      }),
+      /Image operation failed/,
+    )
+
+    assert.deepEqual(await readFile(fixture.currentPath), fixture.originalBytes)
+    assert.deepEqual(await readFile(fixture.originalPath), fixture.originalBytes)
+    await assert.rejects(access(replacementPath))
+
+    const metadata = await sharp(
+      join(fixture.storageRoot, fixture.session.current_path),
+    ).metadata()
+    assert.equal(metadata.format, fixture.session.current_format)
+    assert.equal(metadata.width, fixture.session.current_width)
+    assert.equal(metadata.height, fixture.session.current_height)
+    assert.equal(
+      (await readFile(fixture.currentPath)).length,
+      fixture.session.current_size_bytes,
+    )
+    await assert.rejects(
+      access(join(fixture.storageRoot, "session-204/output.tmp")),
+    )
+  } finally {
+    await rm(fixture.storageRoot, { recursive: true, force: true })
+  }
+})
+
+test("same-path replacement restores prior bytes when persistence returns no row", async (t) => {
+  const fixture = await createFixture(205)
+  mockPersistenceFailure(t, "no-row")
+
+  try {
+    await assert.rejects(
+      executeImageOperation("RESIZE_IMAGE", {
+        imageSession: fixture.session,
+        payload: { width: 2, height: 3, fit: "fill" },
+        storageRoot: fixture.storageRoot,
+      }),
+      /Image operation failed/,
+    )
+
+    assert.deepEqual(await readFile(fixture.currentPath), fixture.originalBytes)
+    const metadata = await sharp(fixture.currentPath).metadata()
+    assert.equal(metadata.format, fixture.session.current_format)
+    assert.equal(metadata.width, fixture.session.current_width)
+    assert.equal(metadata.height, fixture.session.current_height)
+    assert.equal(
+      (await readFile(fixture.currentPath)).length,
+      fixture.session.current_size_bytes,
+    )
+    await assert.rejects(
+      access(join(fixture.storageRoot, "session-205/output.tmp")),
+    )
+    await assert.rejects(
+      access(join(fixture.storageRoot, "session-205/current.rollback")),
+    )
+  } finally {
+    await rm(fixture.storageRoot, { recursive: true, force: true })
   }
 })
 

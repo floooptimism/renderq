@@ -1,4 +1,4 @@
-import { rename, rm, stat } from "node:fs/promises"
+import { copyFile, rename, rm, stat } from "node:fs/promises"
 import { dirname, posix, resolve } from "node:path"
 import { eq, sql } from "drizzle-orm"
 import sharp, { type OverlayOptions, type Sharp } from "sharp"
@@ -73,6 +73,14 @@ async function getOverlaySession(id: number): Promise<ImageSession> {
   return overlay
 }
 
+async function removeBestEffort(path: string): Promise<void> {
+  try {
+    await rm(path, { force: true })
+  } catch {
+    // A committed replacement remains authoritative even if stale cleanup fails.
+  }
+}
+
 export async function replaceCurrentImage(
   session: ImageSession,
   pipeline: Sharp,
@@ -87,7 +95,11 @@ export async function replaceCurrentImage(
 
   const imageDirectory = dirname(previousCurrentPath)
   const temporaryPath = resolve(imageDirectory, "output.tmp")
-  let replacementComplete = false
+  const rollbackPath = resolve(imageDirectory, "current.rollback")
+  let replacementPath: string | undefined
+  let replacementInstalled = false
+  let rollbackCreated = false
+  let persistenceSucceeded = false
 
   await rm(temporaryPath, { force: true })
 
@@ -107,19 +119,21 @@ export async function replaceCurrentImage(
       posix.dirname(session.current_path),
       `current.${extension}`,
     )
-    const replacementPath = resolveImageSessionPath(
+    replacementPath = resolveImageSessionPath(
       { ...session, current_path: currentPath },
       "current",
       storageRoot,
     )
     const outputStats = await stat(temporaryPath)
+    const replacesSamePath = replacementPath === previousCurrentPath
+
+    if (replacesSamePath) {
+      await copyFile(previousCurrentPath, rollbackPath)
+      rollbackCreated = true
+    }
 
     await rename(temporaryPath, replacementPath)
-    replacementComplete = true
-
-    if (replacementPath !== previousCurrentPath) {
-      await rm(previousCurrentPath, { force: true })
-    }
+    replacementInstalled = true
 
     const [updatedSession] = await db
       .update(imageSessionsTable)
@@ -140,12 +154,47 @@ export async function replaceCurrentImage(
       throw new Error("Image session update returned no row")
     }
 
+    persistenceSucceeded = true
+
+    if (replacesSamePath) {
+      await removeBestEffort(rollbackPath)
+      rollbackCreated = false
+    } else {
+      await removeBestEffort(previousCurrentPath)
+    }
+
     return updatedSession
   } catch {
+    if (!persistenceSucceeded) {
+      try {
+        if (
+          replacementInstalled
+          && replacementPath === previousCurrentPath
+          && rollbackCreated
+        ) {
+          await rename(rollbackPath, previousCurrentPath)
+          rollbackCreated = false
+        } else if (
+          replacementInstalled
+          && replacementPath !== undefined
+          && replacementPath !== previousCurrentPath
+        ) {
+          await rm(replacementPath, { force: true })
+        } else if (rollbackCreated) {
+          await rm(rollbackPath, { force: true })
+          rollbackCreated = false
+        }
+      } catch {
+        // Preserve a rollback copy if automatic restoration itself fails.
+      }
+    }
+
     throw new Error("Image operation failed")
   } finally {
-    if (!replacementComplete) {
-      await rm(temporaryPath, { force: true })
+    await removeBestEffort(temporaryPath)
+
+    if (persistenceSucceeded && rollbackCreated) {
+      await removeBestEffort(rollbackPath)
     }
   }
 }

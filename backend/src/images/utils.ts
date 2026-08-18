@@ -12,10 +12,11 @@ import { promisify } from "node:util"
 import { resolve } from "node:path"
 import { pipeline } from "node:stream/promises"
 import type { MultipartFile } from "@fastify/multipart"
-import sharp from "sharp"
+import sharp, { type Metadata } from "sharp"
 
 import { db } from "../db/db.js"
 import { imageSessionsTable } from "../db/schemas.js"
+import { ImageError } from "./errors.js"
 import type { CreateImageSessionInput } from "./schemas.js"
 
 const mkdirAsync = promisify(mkdir)
@@ -29,13 +30,29 @@ const defaultStorageRoot = resolve(
 )
 
 const mimeTypeByFormat: Record<string, string> = {
-  avif: "image/avif",
   gif: "image/gif",
   jpeg: "image/jpeg",
   png: "image/png",
   tiff: "image/tiff",
   webp: "image/webp",
-  heif: "image/heif",
+  avif: "image/avif",
+}
+
+export function getDetectedImageType(
+  metadata: Pick<Metadata, "format" | "compression">,
+) {
+  if (metadata.format === "heif" && metadata.compression === "av1") {
+    return { format: "avif", mimeType: "image/avif" } as const
+  }
+
+  const format = metadata.format
+  const mimeType = format ? mimeTypeByFormat[format] : undefined
+
+  if (!mimeType) {
+    throw new ImageError("Uploaded file is not a supported image", 415)
+  }
+
+  return { format, mimeType }
 }
 
 export type StoredImageFile = {
@@ -79,16 +96,25 @@ export async function storeImageFile(
       createWriteStream(temporaryPath, { flags: "wx" }),
     )
 
-    if(file.file.truncated) {
-      throw new Error("Uploaded file exceeds the maximum allowed size")
+    if (file.file.truncated) {
+      throw new ImageError(
+        "Uploaded file exceeds the maximum allowed size",
+        413,
+      )
     }
 
-    const metadata = await sharp(temporaryPath, { animated: true }).metadata()
-    const { format, height, width } = metadata
-    const mimeType = format ? mimeTypeByFormat[format] : undefined
+    let metadata: Metadata
+    try {
+      metadata = await sharp(temporaryPath, { animated: true }).metadata()
+    } catch {
+      throw new ImageError("Uploaded file is not a supported image", 415)
+    }
+
+    const { format, mimeType } = getDetectedImageType(metadata)
+    const { height, width } = metadata
 
     if (!format || !mimeType || !width || !height) {
-      throw new Error("Uploaded file is not a supported image")
+      throw new ImageError("Uploaded file is not a supported image", 415)
     }
 
     const extension = format === "jpeg" ? "jpg" : format

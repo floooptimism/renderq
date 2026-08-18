@@ -1,17 +1,38 @@
 import assert from "node:assert/strict"
-import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Readable } from "node:stream"
 import test from "node:test"
 import type { MultipartFile } from "@fastify/multipart"
 
-import { storeImageFile } from "./utils.js"
+import { ImageError } from "./errors.js"
+import { getDetectedImageType, storeImageFile } from "./utils.js"
 
 const onePixelPng = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
   "base64",
 )
+
+function makeMultipartFile(
+  contents: Buffer,
+  options: { truncated?: boolean } = {},
+): MultipartFile {
+  const file = Readable.from([contents]) as MultipartFile["file"]
+  Object.defineProperty(file, "truncated", {
+    value: options.truncated ?? false,
+    writable: true,
+  })
+  return {
+    type: "file",
+    fieldname: "file",
+    filename: "pixel.png",
+    encoding: "7bit",
+    mimetype: "image/png",
+    fields: {},
+    file,
+  } as MultipartFile
+}
 
 test("stores validated original and current image copies with metadata", async () => {
   const storageRoot = await mkdtemp(join(tmpdir(), "job-queue-image-"))
@@ -41,6 +62,29 @@ test("stores validated original and current image copies with metadata", async (
       await readFile(join(storageRoot, stored.currentPath)),
       onePixelPng,
     )
+  } finally {
+    await rm(storageRoot, { recursive: true, force: true })
+  }
+})
+
+test("classifies Sharp HEIF/AV1 metadata as AVIF", () => {
+  assert.deepEqual(
+    getDetectedImageType({ format: "heif", compression: "av1" }),
+    { format: "avif", mimeType: "image/avif" },
+  )
+})
+
+test("removes a truncated upload and reports a 413 error", async () => {
+  const storageRoot = await mkdtemp(join(tmpdir(), "job-queue-image-"))
+  const upload = makeMultipartFile(onePixelPng, { truncated: true })
+
+  try {
+    await assert.rejects(
+      storeImageFile(upload, storageRoot),
+      (error: unknown) =>
+        error instanceof ImageError && error.statusCode === 413,
+    )
+    assert.deepEqual(await readdir(storageRoot), [])
   } finally {
     await rm(storageRoot, { recursive: true, force: true })
   }

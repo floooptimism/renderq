@@ -1,3 +1,11 @@
+DO $$
+BEGIN
+	IF EXISTS (SELECT 1 FROM "jobs") THEN
+		RAISE EXCEPTION
+			'Cannot add jobs.image_session_id: legacy jobs have no image-session mapping. Archive/delete them or provide a mapping before migration.';
+	END IF;
+END $$;
+--> statement-breakpoint
 CREATE TABLE "image_sessions" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "image_sessions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"original_filename" text NOT NULL,

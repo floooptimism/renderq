@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { JobType } from "./types.js";
 
-const ImagePayloadSchema = z.object({});
+const ImagePayloadSchema = z.object({}).strict();
 const ResizeFitSchema = z.enum(["cover", "contain", "fill", "inside", "outside"]);
 const OutputFormatSchema = z.enum(["jpeg", "png", "webp", "avif", "tiff", "gif"]);
 const QualitySchema = z.number().int().min(1).max(100);

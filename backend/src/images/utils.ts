@@ -9,7 +9,7 @@ import {
   stat,
 } from "node:fs"
 import { promisify } from "node:util"
-import { resolve } from "node:path"
+import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path"
 import { pipeline } from "node:stream/promises"
 import type { MultipartFile } from "@fastify/multipart"
 import sharp, { type Metadata } from "sharp"
@@ -25,7 +25,7 @@ const copyFileAsync = promisify(copyFile)
 const rmAsync = promisify(rm)
 const statAsync = promisify(stat)
 
-const defaultStorageRoot = resolve(
+export const defaultStorageRoot = resolve(
   process.env.IMAGE_STORAGE_DIR ?? "storage/images",
 )
 
@@ -36,6 +36,57 @@ const mimeTypeByFormat: Record<string, string> = {
   tiff: "image/tiff",
   webp: "image/webp",
   avif: "image/avif",
+}
+
+export function getImageFormatDetails(format: string): {
+  extension: string
+  mimeType: string
+} {
+  const mimeType = mimeTypeByFormat[format]
+
+  if (!mimeType) {
+    throw new Error("Image format is not supported")
+  }
+
+  return {
+    extension: format === "jpeg" ? "jpg" : format,
+    mimeType,
+  }
+}
+
+type SessionStoragePaths = {
+  original_path: string
+  current_path: string
+}
+
+export function resolveImageSessionPath(
+  session: SessionStoragePaths,
+  copy: "original" | "current",
+  storageRoot = defaultStorageRoot,
+): string {
+  const originalDirectory = dirname(session.original_path)
+  const currentDirectory = dirname(session.current_path)
+  const relativePath = copy === "original"
+    ? session.original_path
+    : session.current_path
+  const expectedPrefix = copy === "original" ? "original." : "current."
+  const root = resolve(storageRoot)
+  const resolvedPath = resolve(root, relativePath)
+  const pathFromRoot = relative(root, resolvedPath)
+
+  if (
+    isAbsolute(relativePath)
+    || originalDirectory === "."
+    || originalDirectory !== currentDirectory
+    || !basename(relativePath).startsWith(expectedPrefix)
+    || pathFromRoot === ".."
+    || pathFromRoot.startsWith(`..${sep}`)
+    || isAbsolute(pathFromRoot)
+  ) {
+    throw new Error("Image session contains an invalid storage path")
+  }
+
+  return resolvedPath
 }
 
 export function getDetectedImageType(
@@ -117,7 +168,7 @@ export async function storeImageFile(
       throw new ImageError("Uploaded file is not a supported image", 415)
     }
 
-    const extension = format === "jpeg" ? "jpg" : format
+    const { extension } = getImageFormatDetails(format)
     const originalFilename = `original.${extension}`
     const currentFilename = `current.${extension}`
     const originalFilePath = resolve(imageDirectory, originalFilename)

@@ -118,7 +118,7 @@ export const imageOperations: readonly ImageOperation[] = [
     shortLabel: "Composite",
     description: "Blend another stored image over the current image.",
     fields: [
-      { name: "overlayImageId", label: "Overlay image ID", type: "text", placeholder: "image_..." },
+      { name: "overlayImageSessionId", label: "Overlay image session ID", type: "number", min: 1, placeholder: "9" },
       { name: "top", label: "Top", type: "number", min: 0, placeholder: "0" },
       { name: "left", label: "Left", type: "number", min: 0, placeholder: "0" },
       { name: "gravity", label: "Gravity", type: "text", placeholder: "center" },

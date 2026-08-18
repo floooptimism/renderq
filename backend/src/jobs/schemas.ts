@@ -1,10 +1,17 @@
 import { z } from "zod";
 import { JobType } from "./types.js";
 
-const ImagePayloadSchema = z.object({ imageId: z.string().min(1) });
+const ImagePayloadSchema = z.object({});
 const ResizeFitSchema = z.enum(["cover", "contain", "fill", "inside", "outside"]);
 const OutputFormatSchema = z.enum(["jpeg", "png", "webp", "avif", "tiff", "gif"]);
 const QualitySchema = z.number().int().min(1).max(100);
+const BlendSchema = z.enum([
+  "clear", "source", "over", "in", "out", "atop", "dest", "dest-over",
+  "dest-in", "dest-out", "dest-atop", "xor", "add", "saturate",
+  "multiply", "screen", "overlay", "darken", "lighten", "colour-dodge",
+  "color-dodge", "colour-burn", "color-burn", "hard-light", "soft-light",
+  "difference", "exclusion",
+]);
 
 export const ResizeImagePayloadSchema = ImagePayloadSchema.extend({
   width: z.number().int().positive().optional(),
@@ -46,17 +53,11 @@ export const SharpenImagePayloadSchema = ImagePayloadSchema.extend({
 export const GrayscaleImagePayloadSchema = ImagePayloadSchema;
 
 export const CompositeImagePayloadSchema = ImagePayloadSchema.extend({
-  overlayImageId: z.string().min(1),
+  overlayImageSessionId: z.number().int().positive(),
   top: z.number().int().nonnegative().optional(),
   left: z.number().int().nonnegative().optional(),
   gravity: z.string().min(1).optional(),
-  blend: z.enum([
-    "clear", "source", "over", "in", "out", "atop", "dest", "dest-over",
-    "dest-in", "dest-out", "dest-atop", "xor", "add", "saturate",
-    "multiply", "screen", "overlay", "darken", "lighten", "colour-dodge",
-    "color-dodge", "colour-burn", "color-burn", "hard-light", "soft-light",
-    "difference", "exclusion",
-  ]).optional(),
+  blend: BlendSchema.optional(),
 });
 
 export const GenerateThumbnailPayloadSchema = ImagePayloadSchema.extend({

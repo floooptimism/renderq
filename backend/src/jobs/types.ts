@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { imageSessionsTable } from "../db/schemas.js";
 import type { JobPayloadSchemaMap } from "./schemas.js";
 
 export type JobStatus = "QUEUED" | "PROCESSING" | "COMPLETED" | "FAILED";
@@ -23,6 +24,14 @@ export type JobPayloadMap = {
 };
 
 export type JobPayload<T extends JobType> = JobPayloadMap[T];
+
+export type ImageSession = typeof imageSessionsTable.$inferSelect;
+
+export type ImageJobContext<T extends JobType> = {
+  imageSession: ImageSession;
+  payload: JobPayload<T>;
+  storageRoot: string;
+};
 
 export type CreateJobInput<T extends JobType> = {
   type: T;

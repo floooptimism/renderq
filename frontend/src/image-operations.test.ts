@@ -38,7 +38,7 @@ test("uses only payload fields accepted by each backend schema", () => {
       BLUR_IMAGE: ["sigma"],
       SHARPEN_IMAGE: ["sigma"],
       GRAYSCALE_IMAGE: [],
-      COMPOSITE_IMAGE: ["overlayImageId", "top", "left", "gravity", "blend"],
+      COMPOSITE_IMAGE: ["overlayImageSessionId", "top", "left", "gravity", "blend"],
       GENERATE_THUMBNAIL: ["width", "height", "fit", "format", "quality"],
     },
   )

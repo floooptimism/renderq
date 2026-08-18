@@ -13,6 +13,9 @@ const onePixelPng = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
   "base64",
 )
+const unsupportedSvg = Buffer.from(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>',
+)
 
 function makeMultipartFile(
   contents: Buffer,
@@ -83,6 +86,38 @@ test("removes a truncated upload and reports a 413 error", async () => {
       storeImageFile(upload, storageRoot),
       (error: unknown) =>
         error instanceof ImageError && error.statusCode === 413,
+    )
+    assert.deepEqual(await readdir(storageRoot), [])
+  } finally {
+    await rm(storageRoot, { recursive: true, force: true })
+  }
+})
+
+test("removes a corrupt upload and reports a 415 error", async () => {
+  const storageRoot = await mkdtemp(join(tmpdir(), "job-queue-image-"))
+  const upload = makeMultipartFile(Buffer.from("not an image"))
+
+  try {
+    await assert.rejects(
+      storeImageFile(upload, storageRoot),
+      (error: unknown) =>
+        error instanceof ImageError && error.statusCode === 415,
+    )
+    assert.deepEqual(await readdir(storageRoot), [])
+  } finally {
+    await rm(storageRoot, { recursive: true, force: true })
+  }
+})
+
+test("removes a valid but unsupported upload and reports a 415 error", async () => {
+  const storageRoot = await mkdtemp(join(tmpdir(), "job-queue-image-"))
+  const upload = makeMultipartFile(unsupportedSvg)
+
+  try {
+    await assert.rejects(
+      storeImageFile(upload, storageRoot),
+      (error: unknown) =>
+        error instanceof ImageError && error.statusCode === 415,
     )
     assert.deepEqual(await readdir(storageRoot), [])
   } finally {

@@ -11,6 +11,28 @@ import { JobPayloadSchemaMap } from "./schemas.js";
 
 type JobRow = typeof jobsTable.$inferSelect;
 
+const activeImageJobConstraint = "jobs_one_active_per_image_idx";
+
+type PostgreSqlError = {
+  code?: unknown;
+  constraint?: unknown;
+};
+
+function isPostgreSqlError(error: unknown): error is PostgreSqlError {
+  return typeof error === "object" && error !== null;
+}
+
+export function isMissingImageSessionError(error: unknown): boolean {
+  return isPostgreSqlError(error)
+    && error.code === "23503";
+}
+
+export function isActiveImageJobConflict(error: unknown): boolean {
+  return isPostgreSqlError(error)
+    && error.code === "23505"
+    && error.constraint === activeImageJobConstraint;
+}
+
 export async function enqueueJob<T extends JobType>(input: CreateJobInput<T>) {
   const [job] = await db
     .insert(jobsTable)

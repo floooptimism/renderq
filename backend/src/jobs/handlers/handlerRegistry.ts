@@ -1,7 +1,6 @@
 import { executeImageOperation } from "../../images/processing.js"
 import type {
   ImageJobContext,
-  JobPayload,
   JobType,
 } from "../types.js"
 
@@ -28,16 +27,12 @@ export const jobHandlers = {
   GENERATE_THUMBNAIL: createHandler("GENERATE_THUMBNAIL"),
 } satisfies { [T in JobType]: ImageJobHandler<T> }
 
-type TransitionalJobHandler<T extends JobType> = ImageJobHandler<T>
-  & ((payload: JobPayload<T>) => Promise<void>)
-
-// Task 4 replaces the payload-only worker dispatch with ImageJobContext.
 export function getHandlerForJobType<T extends JobType>(
   jobType: T,
-): TransitionalJobHandler<T> {
+): ImageJobHandler<T> {
   const handler = jobHandlers[jobType]
   if (!handler) {
     throw new Error(`No handler found for job type ${jobType}`)
   }
-  return handler as TransitionalJobHandler<T>
+  return handler as ImageJobHandler<T>
 }

@@ -1,6 +1,8 @@
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "../db/db.js";
 import { jobsTable } from "../db/schemas.js";
+import { getImageSession } from "../images/service.js";
+import { defaultStorageRoot } from "../images/utils.js";
 import type { CreateJobInput, JobPayload, JobStatus, JobType } from "./types.js";
 import {
   getHandlerForJobType,
@@ -103,10 +105,23 @@ export async function failJob(
   return job;
 }
 
-export async function dispatchJob<T extends JobType>(type: T, rawPayload: unknown): Promise<void> {
+export async function dispatchJob<T extends JobType>(
+  type: T,
+  rawPayload: unknown,
+  imageSessionId: number,
+): Promise<void> {
   const payload = JobPayloadSchemaMap[type].parse(rawPayload) as JobPayload<T>;
+  const imageSession = await getImageSession(imageSessionId);
+  if (!imageSession) {
+    throw new Error("Image session does not exist");
+  }
+
   const handler = getHandlerForJobType(type);
-  await handler(payload);
+  await handler({
+    imageSession,
+    payload,
+    storageRoot: defaultStorageRoot,
+  });
 }
 
 export async function processJob(
@@ -131,7 +146,7 @@ export async function processJob(
   }
 
   try {
-    await dispatchJob(job.type, job.payload);
+    await dispatchJob(job.type, job.payload, job.image_session_id);
   } catch (error) {
     console.error(`Handler failed for job ${jobId}:`, error);
     const failedJob = await failJob(jobId, workerId);

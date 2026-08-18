@@ -120,6 +120,22 @@ test("returns 400 for an invalid multipart body", async (t) => {
   assert.deepEqual(response.json(), { message: "Image file is required" })
 })
 
+test("returns a sanitized 400 for multipart without a boundary", async (t) => {
+  const app = buildTestApp()
+  t.after(() => app.close())
+
+  const response = await app.inject({
+    method: "POST",
+    url: "/images",
+    headers: { "content-type": "multipart/form-data" },
+    payload: "malformed multipart body",
+  })
+
+  assert.equal(response.statusCode, 400)
+  assert.deepEqual(response.json(), { message: "Invalid multipart body" })
+  assert.equal(response.body.includes("Boundary"), false)
+})
+
 test("returns 413 when an upload exceeds the file limit", async (t) => {
   const storageRoot = await mkdtemp(join(tmpdir(), "job-queue-api-"))
   const app = buildTestApp({ storageRoot, maxUploadBytes: 32 })
@@ -319,6 +335,22 @@ test("returns 400 for an invalid operation payload", async (t) => {
 
   assert.equal(response.statusCode, 400)
   assert.deepEqual(response.json(), { message: "Invalid job data" })
+})
+
+test("returns a sanitized 400 for malformed JSON", async (t) => {
+  const app = buildTestApp()
+  t.after(() => app.close())
+
+  const response = await app.inject({
+    method: "POST",
+    url: "/jobs",
+    headers: { "content-type": "application/json" },
+    payload: "{",
+  })
+
+  assert.equal(response.statusCode, 400)
+  assert.deepEqual(response.json(), { message: "Invalid JSON body" })
+  assert.equal(response.body.includes("not valid JSON"), false)
 })
 
 test("returns 404 when a job references a missing image session", async (t) => {

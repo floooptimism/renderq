@@ -69,6 +69,21 @@ function discardFile(file: MultipartFile | undefined): void {
   file?.file.resume()
 }
 
+function isInvalidJsonBody(error: unknown): boolean {
+  return typeof error === "object"
+    && error !== null
+    && "code" in error
+    && error.code === "FST_ERR_CTP_INVALID_JSON_BODY"
+}
+
+function hasMultipartBoundary(contentType: string | undefined): boolean {
+  if (!contentType?.toLowerCase().startsWith("multipart/form-data")) {
+    return true
+  }
+
+  return /;\s*boundary=(?:"[^"]+"|[^;\s]+)/i.test(contentType)
+}
+
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const { logger = true, ...overrides } = options
   const deps: AppDependencies = { ...defaultDependencies, ...overrides }
@@ -99,6 +114,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       return reply.status(400).send({ message: "Image file is required" })
     }
 
+    if (isInvalidJsonBody(error)) {
+      return reply.status(400).send({ message: "Invalid JSON body" })
+    }
+
     if (isMissingImageSessionError(error)) {
       return reply.status(404).send({ message: "Image session not found" })
     }
@@ -114,6 +133,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   })
 
   app.post("/images", async (request, reply) => {
+    if (!hasMultipartBoundary(request.headers["content-type"])) {
+      return reply.status(400).send({ message: "Invalid multipart body" })
+    }
+
     const file = await request.file({
       limits: {
         files: 1,

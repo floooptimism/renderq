@@ -12,7 +12,7 @@
     "dev:worker": "tsx watch src/worker.ts",
     "docker:deps": "docker compose run --rm --no-deps api npm install && docker compose restart api worker",
     "start": "tsx src/index.ts",
-    "test": "tsx --test src/**/*.test.ts",
+    "test": "tsx --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "drizzle:generate": "drizzle-kit generate",
     "drizzle:migrate": "drizzle-kit migrate"

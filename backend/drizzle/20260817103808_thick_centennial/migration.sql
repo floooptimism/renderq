@@ -1,3 +1,8 @@
+-- Drizzle applies the migration statements in one transaction. SHARE blocks
+-- job writers until the guard and all following DDL have completed, while
+-- continuing to allow ordinary readers.
+LOCK TABLE "jobs" IN SHARE MODE;
+--> statement-breakpoint
 DO $$
 BEGIN
 	IF EXISTS (SELECT 1 FROM "jobs") THEN

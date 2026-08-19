@@ -52,7 +52,9 @@ npm run dev:frontend --workspace=frontend
 ```
 
 The API listens on port `3000` by default and the Vite development server uses
-its normal Vite port (usually `5173`).
+its normal Vite port (usually `5173`). Vite proxies the frontend's same-origin
+`/images` and `/jobs` requests to that API, including streamed image responses,
+so open the application at the Vite URL (normally `http://localhost:5173`).
 
 ## Legacy-job migration guard
 
@@ -79,13 +81,9 @@ psql "$TEST_DATABASE_URL" \
 
 ## Browser verification note
 
-The frontend calls `/images` and `/jobs` as same-origin paths, while the
-current Vite configuration does not define a development proxy and the API
-does not enable CORS. Therefore, running `dev:api` on port 3000 and
-`dev:frontend` on port 5173 alone does not provide a browser end-to-end path.
-For manual browser testing, first supply a same-origin development proxy or
-serve the frontend through the API; otherwise upload and queue calls made by
-the Vite page will target the Vite server rather than the API.
+The frontend calls `/images` and `/jobs` as same-origin paths. During local
+development, Vite proxies those paths to the API on port `3000`; the API does
+not need CORS enabled for the normal port-5173 browser workflow.
 
 Once both a disposable database and a same-origin browser setup are available,
 verify the workflow by uploading a PNG, inspecting the session's UUID folder

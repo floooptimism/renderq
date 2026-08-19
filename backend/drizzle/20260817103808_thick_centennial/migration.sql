@@ -1,7 +1,7 @@
--- Drizzle applies the migration statements in one transaction. SHARE blocks
--- job writers until the guard and all following DDL have completed, while
--- continuing to allow ordinary readers.
-LOCK TABLE "jobs" IN SHARE MODE;
+-- Drizzle applies the migration statements in one transaction. Take the
+-- strongest lock required by the following ALTER TABLE up front, so queued
+-- job writers cannot create a lock-upgrade deadlock after the guard.
+LOCK TABLE "jobs" IN ACCESS EXCLUSIVE MODE;
 --> statement-breakpoint
 DO $$
 BEGIN

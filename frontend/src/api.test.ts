@@ -73,12 +73,16 @@ test("submits operation settings with imageSessionId", async (t) => {
 
 test("gets an image session and exposes backend error messages", async (t) => {
   let call = 0
-  t.mock.method(globalThis, "fetch", async () => {
+  let requestInit: RequestInit | undefined
+  t.mock.method(globalThis, "fetch", async (_input, init) => {
     call += 1
+    requestInit = init
     if (call === 1) return Response.json({ data: sessionResponse })
     return Response.json({ message: "Image session not found" }, { status: 404 })
   })
+  const controller = new AbortController()
 
-  assert.deepEqual(await getImageSession(7), sessionResponse)
+  assert.deepEqual(await getImageSession(7, controller.signal), sessionResponse)
+  assert.equal(requestInit?.signal, controller.signal)
   await assert.rejects(() => getImageSession(404), /Image session not found/)
 })

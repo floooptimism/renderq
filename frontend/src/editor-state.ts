@@ -1,6 +1,8 @@
 import type { JobStatus } from "./api"
 import type { OperationField } from "./image-operations"
 
+export type UploadState = "idle" | "uploading" | "ready" | "error"
+
 type RevisionedImageSession = {
   id: number
   revision: number
@@ -39,6 +41,34 @@ export function isActiveJobStatus(
   return status === "QUEUED" || status === "PROCESSING"
 }
 
+export function jobStatusFromSession(
+  submittedRevision: number,
+  session: PollableImageSession,
+): JobStatus {
+  if (session.activeJob) return session.activeJob.status
+  return session.revision > submittedRevision ? "COMPLETED" : "FAILED"
+}
+
+export function imageSelectionDisabled(
+  uploadState: UploadState,
+  isSubmitting: boolean,
+): boolean {
+  return uploadState === "uploading" || isSubmitting
+}
+
+export function createRequestGenerationGuard() {
+  let generation = 0
+
+  return {
+    current: () => generation,
+    advance: () => {
+      generation += 1
+      return generation
+    },
+    isCurrent: (candidate: number) => candidate === generation,
+  }
+}
+
 function waitForPoll(intervalMs: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -66,14 +96,14 @@ export async function pollImageSessionUntilIdle<T extends PollableImageSession>(
   signal,
 }: {
   id: number
-  readSession: (id: number) => Promise<T>
+  readSession: (id: number, signal?: AbortSignal) => Promise<T>
   onUpdate: (session: T) => void
   intervalMs?: number
   signal?: AbortSignal
 }): Promise<T> {
   while (true) {
     await waitForPoll(intervalMs, signal)
-    const session = await readSession(id)
+    const session = await readSession(id, signal)
     signal?.throwIfAborted()
     onUpdate(session)
 

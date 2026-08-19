@@ -93,7 +93,8 @@ export async function createJob(
 
 export async function getImageSession(
   id: number,
+  signal?: AbortSignal,
 ): Promise<ImageSessionResponse> {
-  const response = await fetch(`/images/${id}`)
+  const response = await fetch(`/images/${id}`, { signal })
   return readResponse<ImageSessionResponse>(response)
 }

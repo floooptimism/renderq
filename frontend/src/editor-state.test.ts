@@ -3,8 +3,11 @@ import test from "node:test"
 
 import {
   buildOperationPayload,
+  createRequestGenerationGuard,
   currentImageUrl,
+  imageSelectionDisabled,
   isActiveJobStatus,
+  jobStatusFromSession,
   pollImageSessionUntilIdle,
 } from "./editor-state.ts"
 
@@ -37,6 +40,50 @@ test("recognizes only queued and processing jobs as active", () => {
   assert.equal(isActiveJobStatus("COMPLETED"), false)
   assert.equal(isActiveJobStatus("FAILED"), false)
   assert.equal(isActiveJobStatus(null), false)
+})
+
+test("reports completion only when the submitted image revision advances", () => {
+  assert.equal(jobStatusFromSession(3, {
+    id: 7,
+    revision: 4,
+    currentImageUrl: "/images/7/current?revision=4",
+    activeJob: null,
+  }), "COMPLETED")
+  assert.equal(jobStatusFromSession(3, {
+    id: 7,
+    revision: 3,
+    currentImageUrl: "/images/7/current?revision=3",
+    activeJob: null,
+  }), "FAILED")
+})
+
+test("keeps the backend status while a job is active", () => {
+  assert.equal(jobStatusFromSession(3, {
+    id: 7,
+    revision: 3,
+    currentImageUrl: "/images/7/current?revision=3",
+    activeJob: { status: "PROCESSING" },
+  }), "PROCESSING")
+})
+
+test("disables image replacement while uploading or submitting", () => {
+  assert.equal(imageSelectionDisabled("uploading", false), true)
+  assert.equal(imageSelectionDisabled("ready", true), true)
+  assert.equal(imageSelectionDisabled("ready", false), false)
+})
+
+test("invalidates an old async continuation when the image changes", async () => {
+  const guard = createRequestGenerationGuard()
+  const oldSessionGeneration = guard.current()
+  const statuses: string[] = []
+  const continuation = Promise.resolve().then(() => {
+    if (guard.isCurrent(oldSessionGeneration)) statuses.push("QUEUED")
+  })
+
+  guard.advance()
+  await continuation
+
+  assert.deepEqual(statuses, [])
 })
 
 test("polls until the active job finishes and returns the revised session", async () => {

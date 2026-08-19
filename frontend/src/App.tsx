@@ -41,8 +41,12 @@ import {
 import { desktopToolRailWidth } from "./editor-layout"
 import {
   buildOperationPayload,
+  createRequestGenerationGuard,
+  imageSelectionDisabled,
   isActiveJobStatus,
+  jobStatusFromSession,
   pollImageSessionUntilIdle,
+  type UploadState,
 } from "./editor-state"
 import { imageOperations, type ImageOperation, type OperationField } from "./image-operations"
 
@@ -165,33 +169,40 @@ function App() {
   const [activeOperation, setActiveOperation] = useState(imageOperations[0])
   const [file, setFile] = useState<File | null>(null)
   const [imageSession, setImageSession] = useState<ImageSessionResponse | null>(null)
-  const [uploadState, setUploadState] = useState<"idle" | "uploading" | "ready" | "error">("idle")
+  const [uploadState, setUploadState] = useState<UploadState>("idle")
   const [jobStatus, setJobStatus] = useState<JobStatus | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [zoom, setZoom] = useState(75)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const requestGuardRef = useRef(createRequestGenerationGuard())
+  const submittedRevisionRef = useRef(0)
 
   const hasActiveJob = isActiveJobStatus(jobStatus)
   const imageSessionId = imageSession?.id
   const shouldPoll = Boolean(imageSessionId && hasActiveJob)
+  const disableImageSelection = imageSelectionDisabled(uploadState, isSubmitting)
   const queueDisabled = !imageSession
     || uploadState === "uploading"
     || isSubmitting
     || hasActiveJob
 
   async function onSelectFile(selected: File) {
+    const requestGeneration = requestGuardRef.current.advance()
     setFile(selected)
     setImageSession(null)
     setJobStatus(null)
+    setIsSubmitting(false)
     setError(null)
     setUploadState("uploading")
 
     try {
       const session = await uploadImage(selected)
+      if (!requestGuardRef.current.isCurrent(requestGeneration)) return
       setImageSession(session)
       setUploadState("ready")
     } catch (uploadError) {
+      if (!requestGuardRef.current.isCurrent(requestGeneration)) return
       setUploadState("error")
       setError(errorMessage(uploadError, "Image upload failed"))
     }
@@ -201,6 +212,8 @@ function App() {
     event.preventDefault()
     if (!imageSession || queueDisabled) return
 
+    const requestGeneration = requestGuardRef.current.current()
+    submittedRevisionRef.current = imageSession.revision
     setError(null)
     setIsSubmitting(true)
 
@@ -214,11 +227,15 @@ function App() {
         imageSessionId: imageSession.id,
         payload,
       })
+      if (!requestGuardRef.current.isCurrent(requestGeneration)) return
       setJobStatus("QUEUED")
     } catch (jobError) {
+      if (!requestGuardRef.current.isCurrent(requestGeneration)) return
       setError(errorMessage(jobError, "Unable to queue job"))
     } finally {
-      setIsSubmitting(false)
+      if (requestGuardRef.current.isCurrent(requestGeneration)) {
+        setIsSubmitting(false)
+      }
     }
   }
 
@@ -231,8 +248,15 @@ function App() {
       readSession: getImageSession,
       signal: controller.signal,
       onUpdate: (session) => {
+        const nextStatus = jobStatusFromSession(
+          submittedRevisionRef.current,
+          session,
+        )
         setImageSession(session)
-        setJobStatus(session.activeJob?.status ?? "COMPLETED")
+        setJobStatus(nextStatus)
+        if (nextStatus === "FAILED") {
+          setError("Job ended without producing a new image revision")
+        }
       },
     }).catch((pollError: unknown) => {
       if (controller.signal.aborted) return
@@ -264,7 +288,7 @@ function App() {
           </Box>
         </HStack>
         <HStack gap="2">
-          <Button disabled={uploadState === "uploading"} display={{ base: "none", md: "inline-flex" }} onClick={() => fileInputRef.current?.click()} size="sm" variant="ghost">
+          <Button disabled={disableImageSelection} display={{ base: "none", md: "inline-flex" }} onClick={() => fileInputRef.current?.click()} size="sm" variant="ghost">
             {imageSession ? "Replace image" : "Choose image"}
           </Button>
           <ColorModeButton />
@@ -302,7 +326,7 @@ function App() {
                 <Heading as="h2" size="lg">Choose an image to begin</Heading>
                 <Text color="fg.muted">Preview your source image, configure an operation, then send it to the queue.</Text>
               </Stack>
-              <Button colorPalette="orange" disabled={uploadState === "uploading"} loading={uploadState === "uploading"} onClick={() => fileInputRef.current?.click()}><LuUpload /> Choose image</Button>
+              <Button colorPalette="orange" disabled={disableImageSelection} loading={uploadState === "uploading"} onClick={() => fileInputRef.current?.click()}><LuUpload /> Choose image</Button>
             </Stack>
           )}
         </Flex>

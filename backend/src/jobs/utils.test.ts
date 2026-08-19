@@ -1,5 +1,7 @@
 import assert from "node:assert/strict"
 import test, { type TestContext } from "node:test"
+import type { SQL } from "drizzle-orm"
+import { PgDialect } from "drizzle-orm/pg-core"
 
 import { db } from "../db/db.js"
 import { imageSessionsTable, jobsTable } from "../db/schemas.js"
@@ -11,6 +13,7 @@ import { processJob } from "./utils.js"
 type JobRow = typeof jobsTable.$inferSelect
 
 const createdAt = new Date("2026-08-18T00:00:00.000Z")
+const dialect = new PgDialect()
 
 function makeImageSession(id: number): ImageSession {
   return {
@@ -57,9 +60,16 @@ function mockWorkerPersistence(
 ): void {
   t.mock.method(db, "select", () => ({
     from: (table: unknown) => ({
-      where: async () => {
+      where: async (condition: SQL) => {
         if (table === jobsTable) return [job]
-        if (table === imageSessionsTable && imageSession) return [imageSession]
+        if (table === imageSessionsTable && imageSession) {
+          const query = dialect.sqlToQuery(condition)
+          const queriesExpectedSession =
+            query.sql.includes('"image_sessions"."id"')
+            && query.params.includes(job.image_session_id)
+
+          return queriesExpectedSession ? [imageSession] : []
+        }
         return []
       },
     }),

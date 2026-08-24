@@ -46,6 +46,8 @@ import {
   isActiveJobStatus,
   jobStatusFromSession,
   pollImageSessionUntilIdle,
+  previewImageUrl,
+  type PreviewMode,
   type UploadState,
 } from "./editor-state"
 import { imageOperations, type ImageOperation, type OperationField } from "./image-operations"
@@ -171,6 +173,7 @@ function App() {
   const [imageSession, setImageSession] = useState<ImageSessionResponse | null>(null)
   const [uploadState, setUploadState] = useState<UploadState>("idle")
   const [jobStatus, setJobStatus] = useState<JobStatus | null>(null)
+  const [previewMode, setPreviewMode] = useState<PreviewMode>("current")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [zoom, setZoom] = useState(75)
@@ -192,6 +195,7 @@ function App() {
     setFile(selected)
     setImageSession(null)
     setJobStatus(null)
+    setPreviewMode("current")
     setIsSubmitting(false)
     setError(null)
     setUploadState("uploading")
@@ -276,6 +280,9 @@ function App() {
         : imageSession
           ? `Revision ${imageSession.revision} ready`
           : "Choose an image to begin"
+  const imagePreviewUrl = imageSession
+    ? previewImageUrl(imageSession, previewMode)
+    : undefined
 
   return (
     <Grid minH="100dvh" bg="bg.subtle" color="fg" gridTemplateRows="64px 1fr 48px">
@@ -317,7 +324,7 @@ function App() {
         <Flex as="main" minW="0" minH="0" align="center" justify="center" p={{ base: "5", md: "8" }} bg="bg.muted" backgroundImage="radial-gradient(circle, var(--chakra-colors-border-muted) 1px, transparent 1px)" backgroundSize="20px 20px">
           {imageSession ? (
             <Box maxW="full" maxH="full" p="3" rounded="xl" bg="bg.panel" shadow="xl" borderWidth="1px" borderColor="border.subtle">
-              <Box as="img" src={imageSession.currentImageUrl} alt={`Preview of ${file?.name ?? "selected image"}`} display="block" maxW="min(68vw, 900px)" maxH="calc(100dvh - 220px)" objectFit="contain" rounded="lg" style={{ transform: `scale(${zoom / 100})` }} />
+              <Box as="img" src={imagePreviewUrl} alt={`${previewMode === "original" ? "Original" : "Current"} preview of ${file?.name ?? "selected image"}`} display="block" maxW="min(68vw, 900px)" maxH="calc(100dvh - 220px)" objectFit="contain" rounded="lg" style={{ transform: `scale(${zoom / 100})` }} />
             </Box>
           ) : (
             <Stack align="center" gap="5" textAlign="center" maxW="420px">
@@ -362,8 +369,8 @@ function App() {
       <Flex as="footer" align="center" justify="space-between" gap="3" px={{ base: "3", md: "5" }} bg="bg.panel" borderTopWidth="1px" borderColor="border.subtle">
         <Text minW="0" truncate fontSize="xs" color="fg.muted">{file ? `${file.name} · ${(file.size / 1024 / 1024).toFixed(1)} MB` : "No image selected"}</Text>
         <HStack gap="1">
-          <Button display={{ base: "none", sm: "inline-flex" }} size="xs" variant="subtle">Before</Button>
-          <Button display={{ base: "none", sm: "inline-flex" }} size="xs" variant="ghost">After</Button>
+          <Button aria-pressed={previewMode === "original"} display={{ base: "none", sm: "inline-flex" }} onClick={() => setPreviewMode("original")} size="xs" variant={previewMode === "original" ? "subtle" : "ghost"}>Before</Button>
+          <Button aria-pressed={previewMode === "current"} display={{ base: "none", sm: "inline-flex" }} onClick={() => setPreviewMode("current")} size="xs" variant={previewMode === "current" ? "subtle" : "ghost"}>After</Button>
           <IconButton aria-label="Zoom out" size="xs" variant="ghost" onClick={() => setZoom((value) => Math.max(25, value - 25))}><LuMinimize2 /></IconButton>
           <Text w="10" textAlign="center" fontFamily="mono" fontSize="xs">{zoom}%</Text>
           <IconButton aria-label="Zoom in" size="xs" variant="ghost" onClick={() => setZoom((value) => Math.min(150, value + 25))}><LuMaximize2 /></IconButton>

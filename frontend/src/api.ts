@@ -27,6 +27,7 @@ export type ImageSessionResponse = {
   revision: number
   created_at: string
   updated_at: string
+  originalImageUrl: string
   currentImageUrl: string
   activeJob?: ActiveJobResponse | null
 }

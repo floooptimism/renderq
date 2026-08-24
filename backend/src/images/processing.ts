@@ -268,8 +268,19 @@ export async function executeImageOperation<T extends JobType>(
         "current",
         storageRoot,
       )
+      const overlayInput = overlay.current_width > imageSession.current_width
+        || overlay.current_height > imageSession.current_height
+        ? await sharp(overlayPath)
+          .resize({
+            width: imageSession.current_width,
+            height: imageSession.current_height,
+            fit: "inside",
+            withoutEnlargement: true,
+          })
+          .toBuffer()
+        : overlayPath
       const composite: OverlayOptions = {
-        input: overlayPath,
+        input: overlayInput,
         ...(payload.top === undefined ? {} : { top: payload.top }),
         ...(payload.left === undefined ? {} : { left: payload.left }),
         ...(payload.gravity === undefined ? {} : { gravity: payload.gravity }),

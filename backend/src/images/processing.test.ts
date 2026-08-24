@@ -489,6 +489,47 @@ test("composite resolves an overlay session and leaves the target original uncha
   }
 })
 
+test("composite scales an oversized overlay to fit the current target image", async (t) => {
+  const fixture = await createFixture(119, "png", 3, 2)
+  const overlay = await createFixture(219, "png", 6, 4)
+  const redOverlay = await sharp({
+    create: {
+      width: 6,
+      height: 4,
+      channels: 3,
+      background: { r: 255, g: 0, b: 0 },
+    },
+  }).png().toBuffer()
+  const overlayDirectory = join(fixture.storageRoot, "session-219")
+  await mkdir(overlayDirectory)
+  await writeFile(join(overlayDirectory, "original.png"), overlay.originalBytes)
+  await writeFile(join(overlayDirectory, "current.png"), redOverlay)
+  overlay.session.current_size_bytes = redOverlay.length
+  mockPersistence(t, fixture.session, overlay.session)
+
+  try {
+    const result = await executeImageOperation("COMPOSITE_IMAGE", {
+      imageSession: fixture.session,
+      payload: { overlayImageSessionId: overlay.session.id },
+      storageRoot: fixture.storageRoot,
+    })
+
+    assert.equal(result.current_width, 3)
+    assert.equal(result.current_height, 2)
+    assert.deepEqual(
+      [...await sharp(join(fixture.storageRoot, result.current_path))
+        .extract({ left: 0, top: 0, width: 1, height: 1 })
+        .removeAlpha()
+        .raw()
+        .toBuffer()],
+      [255, 0, 0],
+    )
+  } finally {
+    await rm(fixture.storageRoot, { recursive: true, force: true })
+    await rm(overlay.storageRoot, { recursive: true, force: true })
+  }
+})
+
 test("thumbnail resizes and encodes the requested output format", async (t) => {
   const fixture = await createFixture(110)
   mockPersistence(t, fixture.session)

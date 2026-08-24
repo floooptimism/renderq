@@ -19,6 +19,7 @@ const sessionResponse = {
   revision: 0,
   created_at: "2026-08-19T00:00:00.000Z",
   updated_at: "2026-08-19T00:00:00.000Z",
+  originalImageUrl: "/images/7/original",
   currentImageUrl: "/images/7/current?revision=0",
   activeJob: null,
 }
@@ -38,6 +39,7 @@ test("uploads the selected file as multipart image data", async (t) => {
   assert.ok(request.init?.body instanceof FormData)
   assert.equal(request.init.body.get("file"), file)
   assert.equal(result.id, 7)
+  assert.equal(result.originalImageUrl, "/images/7/original")
 })
 
 test("submits operation settings with imageSessionId", async (t) => {

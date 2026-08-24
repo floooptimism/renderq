@@ -9,6 +9,7 @@ import {
   isActiveJobStatus,
   jobStatusFromSession,
   pollImageSessionUntilIdle,
+  previewImageUrl,
 } from "./editor-state.ts"
 
 test("builds a revisioned current-image URL", () => {
@@ -16,6 +17,16 @@ test("builds a revisioned current-image URL", () => {
     currentImageUrl({ id: 7, revision: 3 }),
     "/images/7/current?revision=3",
   )
+})
+
+test("selects the immutable original or revisioned current URL for comparison", () => {
+  const session = {
+    originalImageUrl: "/images/7/original",
+    currentImageUrl: "/images/7/current?revision=4",
+  }
+
+  assert.equal(previewImageUrl(session, "original"), session.originalImageUrl)
+  assert.equal(previewImageUrl(session, "current"), session.currentImageUrl)
 })
 
 test("coerces numeric fields and omits blank optional values", () => {

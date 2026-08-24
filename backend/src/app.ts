@@ -155,7 +155,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
 
     if (!input.success) {
       discardFile(file)
-      return reply.status(400).send({ message: "Invalid image session data" })
+      return reply.status(415).send({
+        message: "Unsupported file type. Upload JPEG, PNG, WebP, AVIF, TIFF, or GIF.",
+      })
     }
 
     const session = await deps.createImageSession(
@@ -190,6 +192,32 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       },
     })
   })
+
+  app.get<{ Params: { id: string } }>(
+    "/images/:id/original",
+    async (request, reply) => {
+      const id = parseImageSessionId(request)
+      if (!id) {
+        return reply.status(400).send({ message: "Invalid image session ID" })
+      }
+
+      const session = await deps.getImageSession(id)
+      if (!session) {
+        return reply.status(404).send({ message: "Image session not found" })
+      }
+
+      const originalPath = resolveImageSessionPath(
+        session,
+        "original",
+        deps.storageRoot,
+      )
+      const originalFile = await open(originalPath, "r")
+
+      return reply
+        .type(session.original_mime_type)
+        .send(originalFile.createReadStream())
+    },
+  )
 
   app.get<{ Params: { id: string } }>(
     "/images/:id/current",

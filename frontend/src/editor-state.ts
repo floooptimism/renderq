@@ -2,6 +2,7 @@ import type { JobStatus } from "./api"
 import type { OperationField } from "./image-operations"
 
 export type UploadState = "idle" | "uploading" | "ready" | "error"
+export type PreviewMode = "original" | "current"
 
 type RevisionedImageSession = {
   id: number
@@ -15,6 +16,13 @@ export type PollableImageSession = RevisionedImageSession & {
 
 export function currentImageUrl(session: RevisionedImageSession): string {
   return `/images/${session.id}/current?revision=${session.revision}`
+}
+
+export function previewImageUrl(
+  session: Pick<PollableImageSession, "currentImageUrl"> & { originalImageUrl: string },
+  mode: PreviewMode,
+): string {
+  return mode === "original" ? session.originalImageUrl : session.currentImageUrl
 }
 
 export function buildOperationPayload(

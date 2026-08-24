@@ -44,6 +44,7 @@ export function toImageSessionResponse(session: ImageSession) {
 
   return {
     ...metadata,
+    originalImageUrl: `/images/${session.id}/original`,
     currentImageUrl:
       `/images/${session.id}/current?revision=${session.revision}`,
   }

@@ -102,8 +102,25 @@ test("uploads an image and returns a revisioned URL without storage paths", asyn
 
   assert.equal(response.statusCode, 201)
   assert.equal(response.json().data.currentImageUrl, "/images/1/current?revision=0")
+  assert.equal(response.json().data.originalImageUrl, "/images/1/original")
   assert.equal("original_path" in response.json().data, false)
   assert.equal("current_path" in response.json().data, false)
+})
+
+test("returns 415 with supported formats for an unsupported upload MIME type", async (t) => {
+  const app = buildTestApp()
+  t.after(() => app.close())
+
+  const response = await app.inject({
+    method: "POST",
+    url: "/images",
+    ...multipartFile(Buffer.from("not an image"), "application/json", "source.json"),
+  })
+
+  assert.equal(response.statusCode, 415)
+  assert.deepEqual(response.json(), {
+    message: "Unsupported file type. Upload JPEG, PNG, WebP, AVIF, TIFF, or GIF.",
+  })
 })
 
 test("returns 400 for an invalid multipart body", async (t) => {
@@ -221,12 +238,38 @@ test("returns a session and its active job without storage paths", async (t) => 
 
   assert.equal(response.statusCode, 200)
   assert.equal(response.json().data.currentImageUrl, "/images/7/current?revision=3")
+  assert.equal(response.json().data.originalImageUrl, "/images/7/original")
   assert.deepEqual(response.json().data.activeJob, {
     ...activeJob,
     created_at: createdAt.toISOString(),
   })
   assert.equal("original_path" in response.json().data, false)
   assert.equal("current_path" in response.json().data, false)
+})
+
+test("streams the original image without exposing its path", async (t) => {
+  const storageRoot = await mkdtemp(join(tmpdir(), "job-queue-api-"))
+  const session = makeSession()
+  await mkdir(join(storageRoot, "session-1"))
+  await writeFile(join(storageRoot, session.original_path), onePixelPng)
+  const app = buildTestApp({
+    storageRoot,
+    getImageSession: async () => session,
+  })
+  t.after(async () => {
+    await app.close()
+    await rm(storageRoot, { recursive: true, force: true })
+  })
+
+  const response = await app.inject({
+    method: "GET",
+    url: "/images/1/original",
+  })
+
+  assert.equal(response.statusCode, 200)
+  assert.equal(response.headers["content-type"], "image/png")
+  assert.deepEqual(response.rawPayload, onePixelPng)
+  assert.equal(response.body.includes("original.png"), false)
 })
 
 test("returns 404 when an image session is missing", async (t) => {

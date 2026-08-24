@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react"
 import {
+  Badge,
   Box,
   Button,
   Field,
@@ -24,6 +25,7 @@ import {
   LuMaximize2,
   LuMinimize2,
   LuRefreshCw,
+  LuRotateCcw,
   LuRotateCw,
   LuScanLine,
   LuSparkles,
@@ -35,6 +37,7 @@ import { ColorModeButton } from "./components/ui/color-mode"
 import {
   createJob,
   getImageSession,
+  revertImageSession,
   uploadImage,
   type ImageSessionResponse,
   type JobStatus,
@@ -43,12 +46,16 @@ import { desktopToolRailWidth } from "./editor-layout"
 import {
   buildOperationPayload,
   createRequestGenerationGuard,
+  downloadFilename,
+  formatByteSavings,
+  formatComparisonSummary,
   imageSelectionDisabled,
   isImageFile,
   isActiveJobStatus,
   jobStatusFromSession,
   pollImageSessionUntilIdle,
   previewImageUrl,
+  resolveDynamicFieldDefaults,
   type PreviewMode,
   type UploadState,
 } from "./editor-state"
@@ -177,10 +184,15 @@ function App() {
   const [jobStatus, setJobStatus] = useState<JobStatus | null>(null)
   const [previewMode, setPreviewMode] = useState<PreviewMode>("current")
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isReverting, setIsReverting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [zoom, setZoom] = useState(75)
   const [isDraggingOver, setIsDraggingOver] = useState(false)
+  const [overlaySession, setOverlaySession] = useState<ImageSessionResponse | null>(null)
+  const [isUploadingOverlay, setIsUploadingOverlay] = useState(false)
+  const [overlayError, setOverlayError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const overlayFileInputRef = useRef<HTMLInputElement>(null)
   const requestGuardRef = useRef(createRequestGenerationGuard())
   const submittedRevisionRef = useRef(0)
 
@@ -191,6 +203,7 @@ function App() {
   const queueDisabled = !imageSession
     || uploadState === "uploading"
     || isSubmitting
+    || isReverting
     || hasActiveJob
 
   function onDragOver(e: React.DragEvent) {
@@ -226,6 +239,7 @@ function App() {
     const requestGeneration = requestGuardRef.current.advance()
     setFile(selected)
     setImageSession(null)
+    setOverlaySession(null)
     setJobStatus(null)
     setPreviewMode("current")
     setIsSubmitting(false)
@@ -241,6 +255,41 @@ function App() {
       if (!requestGuardRef.current.isCurrent(requestGeneration)) return
       setUploadState("error")
       setError(errorMessage(uploadError, "Image upload failed"))
+    }
+  }
+
+  async function onRevertImage() {
+    if (!imageSession || queueDisabled) return
+    setIsReverting(true)
+    setError(null)
+
+    try {
+      const reverted = await revertImageSession(imageSession.id)
+      setImageSession(reverted)
+      setJobStatus(null)
+      setPreviewMode("current")
+    } catch (revertError) {
+      setError(errorMessage(revertError, "Unable to revert image session"))
+    } finally {
+      setIsReverting(false)
+    }
+  }
+
+  async function onSelectOverlayFile(event: ChangeEvent<HTMLInputElement>) {
+    const selected = event.currentTarget.files?.[0]
+    event.currentTarget.value = ""
+    if (!selected) return
+
+    setIsUploadingOverlay(true)
+    setOverlayError(null)
+
+    try {
+      const session = await uploadImage(selected)
+      setOverlaySession(session)
+    } catch (err) {
+      setOverlayError(errorMessage(err, "Overlay upload failed"))
+    } finally {
+      setIsUploadingOverlay(false)
     }
   }
 
@@ -307,14 +356,20 @@ function App() {
     ? "Uploading image…"
     : isSubmitting
       ? "Submitting job…"
-      : jobStatus
-        ? `Job status: ${jobStatus.toLowerCase()}`
-        : imageSession
-          ? `Revision ${imageSession.revision} ready`
-          : "Choose an image to begin"
+      : isReverting
+        ? "Reverting image…"
+        : jobStatus
+          ? `Job status: ${jobStatus.toLowerCase()}`
+          : imageSession
+            ? `Revision ${imageSession.revision} ready`
+            : "Choose an image to begin"
   const imagePreviewUrl = imageSession
     ? previewImageUrl(imageSession, previewMode)
     : undefined
+  const resolvedFields = resolveDynamicFieldDefaults(
+    activeOperation.fields,
+    imageSession,
+  )
 
   return (
     <Grid minH="100dvh" bg="bg.subtle" color="fg" gridTemplateRows="64px 1fr 48px">
@@ -327,12 +382,38 @@ function App() {
           </Box>
         </HStack>
         <HStack gap="2">
+          {imageSession && (
+            <Button
+              as="a"
+              href={imagePreviewUrl}
+              download={downloadFilename(
+                imageSession.original_filename,
+                imageSession.revision,
+                imageSession.current_format,
+              )}
+              size="sm"
+              variant="outline"
+            >
+              <LuDownload /> Download
+            </Button>
+          )}
+          {imageSession && imageSession.revision > 0 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={onRevertImage}
+              disabled={queueDisabled}
+              loading={isReverting}
+            >
+              <LuRotateCcw /> Revert
+            </Button>
+          )}
           <Button disabled={disableImageSelection} display={{ base: "none", md: "inline-flex" }} onClick={() => fileInputRef.current?.click()} size="sm" variant="ghost">
             {imageSession ? "Replace image" : "Choose image"}
           </Button>
           <ColorModeButton />
           <Button colorPalette="orange" disabled={queueDisabled} form="operation-form" loading={isSubmitting} size="sm" type="submit">
-            <LuDownload /> Queue job
+            Queue job
           </Button>
         </HStack>
       </Flex>
@@ -418,7 +499,7 @@ function App() {
                 rounded="lg"
                 style={{ transform: `scale(${zoom / 100})` }}
               />
-              {(hasActiveJob || uploadState === "uploading") && (
+              {(hasActiveJob || uploadState === "uploading" || isReverting) && (
                 <Flex
                   position="absolute"
                   inset="0"
@@ -478,9 +559,49 @@ function App() {
                 <Heading as="h2" size="md">{activeOperation.label}</Heading>
                 <Text mt="1" fontSize="sm" color="fg.muted">{activeOperation.description}</Text>
               </Box>
-              {activeOperation.fields.length > 0 ? (
-                <Stack key={activeOperation.type} gap="4">
-                  {activeOperation.fields.map((field) => <FieldControl key={field.name} field={field} />)}
+
+              {activeOperation.type === "COMPOSITE_IMAGE" && (
+                <Box p="3" rounded="lg" bg="bg.subtle" borderWidth="1px" borderColor="border.subtle">
+                  <Text fontSize="xs" fontWeight="bold" color="fg.muted" mb="2">OVERLAY IMAGE</Text>
+                  <HStack gap="2" mb="2" wrap="wrap">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => overlayFileInputRef.current?.click()}
+                      loading={isUploadingOverlay}
+                    >
+                      <LuUpload /> Choose overlay file
+                    </Button>
+                    {overlaySession && (
+                      <Badge colorPalette="orange" size="sm">
+                        Session #{overlaySession.id} ({overlaySession.original_filename})
+                      </Badge>
+                    )}
+                  </HStack>
+                  <Input
+                    ref={overlayFileInputRef}
+                    accept="image/*"
+                    aria-label="Choose overlay image"
+                    display="none"
+                    type="file"
+                    onChange={onSelectOverlayFile}
+                  />
+                  {overlayError && <Text fontSize="xs" color="red.500">{overlayError}</Text>}
+                </Box>
+              )}
+
+              {resolvedFields.length > 0 ? (
+                <Stack key={`${activeOperation.type}-${imageSession?.revision ?? 0}-${overlaySession?.id ?? ""}`} gap="4">
+                  {resolvedFields.map((field) => (
+                    <FieldControl
+                      key={field.name}
+                      field={
+                        field.name === "overlayImageSessionId" && overlaySession
+                          ? { ...field, defaultValue: overlaySession.id }
+                          : field
+                      }
+                    />
+                  ))}
                 </Stack>
               ) : (
                 <Box p="4" rounded="lg" bg="bg.subtle" borderWidth="1px" borderColor="border.subtle"><Text fontSize="sm">This operation has no additional settings.</Text></Box>
@@ -499,7 +620,44 @@ function App() {
       </Grid>
 
       <Flex as="footer" align="center" justify="space-between" gap="3" px={{ base: "3", md: "5" }} bg="bg.panel" borderTopWidth="1px" borderColor="border.subtle">
-        <Text minW="0" truncate fontSize="xs" color="fg.muted">{file ? `${file.name} · ${(file.size / 1024 / 1024).toFixed(1)} MB` : "No image selected"}</Text>
+        <HStack gap="2" minW="0" truncate>
+          <Text minW="0" truncate fontSize="xs" color="fg.muted">
+            {imageSession ? (
+              formatComparisonSummary({
+                origWidth: imageSession.original_width,
+                origHeight: imageSession.original_height,
+                origBytes: imageSession.original_size_bytes,
+                origFormat: imageSession.original_format,
+                currWidth: imageSession.current_width,
+                currHeight: imageSession.current_height,
+                currBytes: imageSession.current_size_bytes,
+                currFormat: imageSession.current_format,
+                revision: imageSession.revision,
+              })
+            ) : file ? (
+              `${file.name} · ${(file.size / 1024 / 1024).toFixed(2)} MB`
+            ) : (
+              "No image selected"
+            )}
+          </Text>
+          {imageSession && imageSession.revision > 0 && (
+            <Badge
+              colorPalette={
+                imageSession.current_size_bytes < imageSession.original_size_bytes
+                  ? "green"
+                  : imageSession.current_size_bytes > imageSession.original_size_bytes
+                    ? "orange"
+                    : "gray"
+              }
+              size="xs"
+            >
+              {formatByteSavings(
+                imageSession.original_size_bytes,
+                imageSession.current_size_bytes,
+              )}
+            </Badge>
+          )}
+        </HStack>
         <HStack gap="1">
           <Button aria-pressed={previewMode === "original"} display={{ base: "none", sm: "inline-flex" }} onClick={() => setPreviewMode("original")} size="xs" variant={previewMode === "original" ? "subtle" : "ghost"}>Before</Button>
           <Button aria-pressed={previewMode === "current"} display={{ base: "none", sm: "inline-flex" }} onClick={() => setPreviewMode("current")} size="xs" variant={previewMode === "current" ? "subtle" : "ghost"}>After</Button>

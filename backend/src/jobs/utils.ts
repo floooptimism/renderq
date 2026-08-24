@@ -18,19 +18,23 @@ type PostgreSqlError = {
   constraint?: unknown;
 };
 
-function isPostgreSqlError(error: unknown): error is PostgreSqlError {
-  return typeof error === "object" && error !== null;
+function getPostgreSqlError(error: unknown): PostgreSqlError | undefined {
+  if (typeof error !== "object" || error === null) return undefined;
+  if ("cause" in error && typeof error.cause === "object" && error.cause !== null) {
+    return error.cause as PostgreSqlError;
+  }
+  return error as PostgreSqlError;
 }
 
 export function isMissingImageSessionError(error: unknown): boolean {
-  return isPostgreSqlError(error)
-    && error.code === "23503";
+  const pgError = getPostgreSqlError(error);
+  return pgError?.code === "23503";
 }
 
 export function isActiveImageJobConflict(error: unknown): boolean {
-  return isPostgreSqlError(error)
-    && error.code === "23505"
-    && error.constraint === activeImageJobConstraint;
+  const pgError = getPostgreSqlError(error);
+  return pgError?.code === "23505"
+    && pgError.constraint === activeImageJobConstraint;
 }
 
 export async function enqueueJob<T extends JobType>(input: CreateJobInput<T>) {

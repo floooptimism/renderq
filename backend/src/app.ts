@@ -11,6 +11,7 @@ import {
   createImageSession,
   getActiveImageJob,
   getImageSession,
+  revertImageSession,
   toImageSessionResponse,
   type JobRow,
 } from "./images/service.js"
@@ -41,6 +42,7 @@ export type AppDependencies = {
   enqueueJob: EnqueueJob
   getActiveImageJob: typeof getActiveImageJob
   getImageSession: typeof getImageSession
+  revertImageSession: typeof revertImageSession
   maxUploadBytes: number
   storageRoot: string
 }
@@ -54,6 +56,7 @@ const defaultDependencies: AppDependencies = {
   enqueueJob,
   getActiveImageJob,
   getImageSession,
+  revertImageSession,
   maxUploadBytes: defaultMaxUploadBytes,
   storageRoot: defaultStorageRoot,
 }
@@ -242,6 +245,38 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       return reply
         .type(session.current_mime_type)
         .send(currentFile.createReadStream())
+    },
+  )
+
+  app.post<{ Params: { id: string } }>(
+    "/images/:id/revert",
+    async (request, reply) => {
+      const id = parseImageSessionId(request)
+      if (!id) {
+        return reply.status(400).send({ message: "Invalid image session ID" })
+      }
+
+      const session = await deps.getImageSession(id)
+      if (!session) {
+        return reply.status(404).send({ message: "Image session not found" })
+      }
+
+      const activeJob = await deps.getActiveImageJob(id)
+      if (activeJob) {
+        return reply.status(409).send({
+          message: "Image session already has an active job",
+        })
+      }
+
+      const reverted = await deps.revertImageSession(id, deps.storageRoot)
+      if (!reverted) {
+        return reply.status(404).send({ message: "Image session not found" })
+      }
+
+      return reply.send({
+        message: "Image session reverted successfully",
+        data: toImageSessionResponse(reverted),
+      })
     },
   )
 

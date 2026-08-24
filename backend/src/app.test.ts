@@ -474,3 +474,75 @@ test("maps ImageError status codes without serializing the error", async (t) => 
   assert.equal(response.statusCode, 415)
   assert.deepEqual(response.json(), { message: "Unsupported image" })
 })
+
+test("reverts an image session back to its original state and increments revision", async (t) => {
+  const session = makeSession({
+    id: 5,
+    revision: 2,
+    current_width: 200,
+    current_height: 200,
+    current_format: "webp",
+    current_mime_type: "image/webp",
+    current_size_bytes: 500,
+  })
+  const revertedSession = makeSession({
+    id: 5,
+    revision: 3,
+    current_width: 1,
+    current_height: 1,
+    current_format: "png",
+    current_mime_type: "image/png",
+    current_size_bytes: onePixelPng.length,
+  })
+  const app = buildTestApp({
+    getImageSession: async () => session,
+    getActiveImageJob: async () => undefined,
+    revertImageSession: async () => revertedSession,
+  })
+  t.after(() => app.close())
+
+  const response = await app.inject({
+    method: "POST",
+    url: "/images/5/revert",
+  })
+
+  assert.equal(response.statusCode, 200)
+  assert.equal(response.json().data.revision, 3)
+  assert.equal(
+    response.json().data.currentImageUrl,
+    "/images/5/current?revision=3",
+  )
+})
+
+test("returns 409 when attempting to revert an image session with an active job", async (t) => {
+  const session = makeSession({ id: 5, revision: 2 })
+  const activeJob = {
+    id: 10,
+    max_attempts: 3,
+    attempted: 0,
+    type: "RESIZE_IMAGE" as const,
+    payload: {},
+    status: "PROCESSING" as const,
+    locked_by: "w1",
+    locked_at: createdAt,
+    created_at: createdAt,
+    completed_at: null,
+    image_session_id: 5,
+  }
+  const app = buildTestApp({
+    getImageSession: async () => session,
+    getActiveImageJob: async () => activeJob,
+  })
+  t.after(() => app.close())
+
+  const response = await app.inject({
+    method: "POST",
+    url: "/images/5/revert",
+  })
+
+  assert.equal(response.statusCode, 409)
+  assert.deepEqual(response.json(), {
+    message: "Image session already has an active job",
+  })
+})
+

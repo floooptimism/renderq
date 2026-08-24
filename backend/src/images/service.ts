@@ -1,4 +1,5 @@
-import { and, eq, inArray } from "drizzle-orm"
+import { copyFile } from "node:fs/promises"
+import { and, eq, inArray, sql } from "drizzle-orm"
 import type { MultipartFile } from "@fastify/multipart"
 
 import { db } from "../db/db.js"
@@ -9,6 +10,8 @@ import type { CreateImageSessionInput } from "./schemas.js"
 import {
   createImageSession as createStoredImageSession,
   defaultStorageRoot,
+  getImageFormatDetails,
+  resolveImageSessionPath,
 } from "./utils.js"
 
 export type JobRow = typeof jobsTable.$inferSelect
@@ -75,4 +78,45 @@ export async function getActiveImageJob(
     )
 
   return job
+}
+
+export async function revertImageSession(
+  id: number,
+  storageRoot = defaultStorageRoot,
+): Promise<ImageSession | undefined> {
+  const session = await getImageSession(id)
+  if (!session) {
+    return undefined
+  }
+
+  const { extension } = getImageFormatDetails(session.original_format)
+  const originalPath = resolveImageSessionPath(session, "original", storageRoot)
+  const targetCurrentPath = session.original_path.replace(
+    /original\.[^.]+$/,
+    `current.${extension}`,
+  )
+  const destinationPath = resolveImageSessionPath(
+    { ...session, current_path: targetCurrentPath },
+    "current",
+    storageRoot,
+  )
+
+  await copyFile(originalPath, destinationPath)
+
+  const [updated] = await db
+    .update(imageSessionsTable)
+    .set({
+      current_path: targetCurrentPath,
+      current_width: session.original_width,
+      current_height: session.original_height,
+      current_format: session.original_format,
+      current_mime_type: session.original_mime_type,
+      current_size_bytes: session.original_size_bytes,
+      revision: session.revision + 1,
+      updated_at: sql`now()`,
+    })
+    .where(eq(imageSessionsTable.id, id))
+    .returning()
+
+  return updated
 }

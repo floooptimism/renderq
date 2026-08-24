@@ -86,10 +86,18 @@ development, Vite proxies those paths to the API on port `3000`; the API does
 not need CORS enabled for the normal port-5173 browser workflow.
 
 Once both a disposable database and a same-origin browser setup are available,
-verify the workflow by uploading a PNG, inspecting the session's UUID folder
-for matching original/current files, queueing a resize, confirming that the
-current dimensions and revision change while the original bytes do not, and
-checking that the displayed source uses the revisioned `currentImageUrl`.
-Submit another job while the first is queued or processing and confirm the API
-returns `409 Image session already has an active job` and the UI prevents the
-duplicate submission.
+verify the workflow by uploading a PNG (via file picker or drag-and-drop onto the
+canvas), inspecting the session's UUID folder for matching original/current files,
+queueing a resize, confirming that the current dimensions and revision change
+while the original bytes do not, and checking that the displayed source uses the
+revisioned `currentImageUrl`. Submit another job while the first is queued or
+processing and confirm the API returns `409 Image session already has an active job`
+and the UI displays a processing spinner while preventing duplicate submissions.
+
+Test the **Revert** feature by calling `POST /images/:id/revert` or clicking the
+Revert button in the header when `revision > 0`, confirming that the current copy
+is restored to the original upload while incrementing the revision. Test direct
+file download by clicking the Download button in the header. Test composite overlay
+uploads by selecting an overlay image file directly within the Composite adjustment
+panel.
+

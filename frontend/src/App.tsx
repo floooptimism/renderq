@@ -10,6 +10,7 @@ import {
   IconButton,
   Input,
   NativeSelect,
+  Spinner,
   Stack,
   Text,
 } from "@chakra-ui/react"
@@ -43,6 +44,7 @@ import {
   buildOperationPayload,
   createRequestGenerationGuard,
   imageSelectionDisabled,
+  isImageFile,
   isActiveJobStatus,
   jobStatusFromSession,
   pollImageSessionUntilIdle,
@@ -177,6 +179,7 @@ function App() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [zoom, setZoom] = useState(75)
+  const [isDraggingOver, setIsDraggingOver] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const requestGuardRef = useRef(createRequestGenerationGuard())
   const submittedRevisionRef = useRef(0)
@@ -189,6 +192,35 @@ function App() {
     || uploadState === "uploading"
     || isSubmitting
     || hasActiveJob
+
+  function onDragOver(e: React.DragEvent) {
+    e.preventDefault()
+    e.stopPropagation()
+    if (!disableImageSelection) setIsDraggingOver(true)
+  }
+
+  function onDragEnter(e: React.DragEvent) {
+    e.preventDefault()
+    e.stopPropagation()
+    if (!disableImageSelection) setIsDraggingOver(true)
+  }
+
+  function onDragLeave(e: React.DragEvent) {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDraggingOver(false)
+  }
+
+  function onDrop(e: React.DragEvent) {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDraggingOver(false)
+    if (disableImageSelection) return
+    const droppedFile = e.dataTransfer.files?.[0]
+    if (droppedFile && isImageFile(droppedFile)) {
+      void onSelectFile(droppedFile)
+    }
+  }
 
   async function onSelectFile(selected: File) {
     const requestGeneration = requestGuardRef.current.advance()
@@ -321,19 +353,119 @@ function App() {
       <Grid minH="0" gridTemplateColumns={{ base: "1fr", lg: `${desktopToolRailWidth} minmax(0, 1fr) 320px` }} gridTemplateRows={{ base: "auto minmax(420px, 1fr) auto", lg: "1fr" }}>
         <ToolRail active={activeOperation} onChange={setActiveOperation} />
 
-        <Flex as="main" minW="0" minH="0" align="center" justify="center" p={{ base: "5", md: "8" }} bg="bg.muted" backgroundImage="radial-gradient(circle, var(--chakra-colors-border-muted) 1px, transparent 1px)" backgroundSize="20px 20px">
+        <Flex
+          as="main"
+          minW="0"
+          minH="0"
+          align="center"
+          justify="center"
+          position="relative"
+          p={{ base: "5", md: "8" }}
+          bg="bg.muted"
+          backgroundImage="radial-gradient(circle, var(--chakra-colors-border-muted) 1px, transparent 1px)"
+          backgroundSize="20px 20px"
+          onDragEnter={onDragEnter}
+          onDragOver={onDragOver}
+          onDragLeave={onDragLeave}
+          onDrop={onDrop}
+        >
+          {isDraggingOver && (
+            <Flex
+              position="absolute"
+              inset="4"
+              rounded="2xl"
+              borderWidth="2px"
+              borderStyle="dashed"
+              borderColor="orange.500"
+              bg="bg.panel/80"
+              backdropFilter="blur(6px)"
+              zIndex="30"
+              align="center"
+              justify="center"
+              direction="column"
+              gap="2"
+              pointerEvents="none"
+            >
+              <Flex boxSize="14" align="center" justify="center" rounded="xl" bg="orange.subtle" color="orange.fg">
+                <LuUpload size="28" />
+              </Flex>
+              <Text fontWeight="bold" fontSize="lg" color="orange.500">
+                Drop image to upload
+              </Text>
+            </Flex>
+          )}
+
           {imageSession ? (
-            <Box maxW="full" maxH="full" p="3" rounded="xl" bg="bg.panel" shadow="xl" borderWidth="1px" borderColor="border.subtle">
-              <Box as="img" src={imagePreviewUrl} alt={`${previewMode === "original" ? "Original" : "Current"} preview of ${file?.name ?? "selected image"}`} display="block" maxW="min(68vw, 900px)" maxH="calc(100dvh - 220px)" objectFit="contain" rounded="lg" style={{ transform: `scale(${zoom / 100})` }} />
+            <Box
+              position="relative"
+              maxW="full"
+              maxH="full"
+              p="3"
+              rounded="xl"
+              bg="bg.panel"
+              shadow="xl"
+              borderWidth="1px"
+              borderColor="border.subtle"
+            >
+              <Box
+                as="img"
+                src={imagePreviewUrl}
+                alt={`${previewMode === "original" ? "Original" : "Current"} preview of ${file?.name ?? "selected image"}`}
+                display="block"
+                maxW="min(68vw, 900px)"
+                maxH="calc(100dvh - 220px)"
+                objectFit="contain"
+                rounded="lg"
+                style={{ transform: `scale(${zoom / 100})` }}
+              />
+              {(hasActiveJob || uploadState === "uploading") && (
+                <Flex
+                  position="absolute"
+                  inset="0"
+                  rounded="xl"
+                  bg="blackAlpha.600"
+                  backdropFilter="blur(4px)"
+                  align="center"
+                  justify="center"
+                  direction="column"
+                  gap="3"
+                  color="white"
+                  zIndex="10"
+                >
+                  <Spinner color="orange.400" size="xl" />
+                  <Text
+                    fontSize="xs"
+                    fontWeight="semibold"
+                    letterSpacing="0.05em"
+                    bg="blackAlpha.700"
+                    px="3"
+                    py="1"
+                    rounded="full"
+                  >
+                    {editorStatus}
+                  </Text>
+                </Flex>
+              )}
             </Box>
           ) : (
             <Stack align="center" gap="5" textAlign="center" maxW="420px">
-              <Flex boxSize="16" align="center" justify="center" rounded="2xl" bg="orange.subtle" color="orange.fg"><LuUpload size="28" /></Flex>
+              <Flex boxSize="16" align="center" justify="center" rounded="2xl" bg="orange.subtle" color="orange.fg">
+                <LuUpload size="28" />
+              </Flex>
               <Stack gap="1">
                 <Heading as="h2" size="lg">Choose an image to begin</Heading>
-                <Text color="fg.muted">Preview your source image, configure an operation, then send it to the queue.</Text>
+                <Text color="fg.muted">
+                  Preview your source image, configure an operation, then send it to the queue. Or drag and drop a file here.
+                </Text>
               </Stack>
-              <Button colorPalette="orange" disabled={disableImageSelection} loading={uploadState === "uploading"} onClick={() => fileInputRef.current?.click()}><LuUpload /> Choose image</Button>
+              <Button
+                colorPalette="orange"
+                disabled={disableImageSelection}
+                loading={uploadState === "uploading"}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <LuUpload /> Choose image
+              </Button>
             </Stack>
           )}
         </Flex>

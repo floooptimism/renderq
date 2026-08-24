@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { createJob, getImageSession, uploadImage } from "./api.ts"
+import { createJob, getImageSession, revertImageSession, uploadImage } from "./api.ts"
 
 const sessionResponse = {
   id: 7,
@@ -88,3 +88,25 @@ test("gets an image session and exposes backend error messages", async (t) => {
   assert.equal(requestInit?.signal, controller.signal)
   await assert.rejects(() => getImageSession(404), /Image session not found/)
 })
+
+test("reverts an image session and parses the updated session payload", async (t) => {
+  let request: { input?: string | URL | Request; init?: RequestInit } = {}
+  t.mock.method(globalThis, "fetch", async (input, init) => {
+    request = { input, init }
+    return Response.json({
+      data: {
+        ...sessionResponse,
+        id: 7,
+        revision: 2,
+        currentImageUrl: "/images/7/current?revision=2",
+      },
+    })
+  })
+
+  const result = await revertImageSession(7)
+  assert.equal(request.input, "/images/7/revert")
+  assert.equal(request.init?.method, "POST")
+  assert.equal(result.id, 7)
+  assert.equal(result.revision, 2)
+})
+

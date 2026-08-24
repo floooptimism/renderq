@@ -99,3 +99,13 @@ export async function getImageSession(
   const response = await fetch(`/images/${id}`, { signal })
   return readResponse<ImageSessionResponse>(response)
 }
+
+export async function revertImageSession(
+  id: number,
+): Promise<ImageSessionResponse> {
+  const response = await fetch(`/images/${id}/revert`, {
+    method: "POST",
+  })
+  return readResponse<ImageSessionResponse>(response)
+}
+

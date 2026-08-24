@@ -1,4 +1,4 @@
-import type { JobStatus } from "./api"
+import type { ImageSessionResponse, JobStatus } from "./api"
 import type { OperationField } from "./image-operations"
 
 export type UploadState = "idle" | "uploading" | "ready" | "error"
@@ -118,3 +118,88 @@ export async function pollImageSessionUntilIdle<T extends PollableImageSession>(
     if (!isActiveJobStatus(session.activeJob?.status)) return session
   }
 }
+
+export function formatByteSavings(
+  originalBytes: number,
+  currentBytes: number,
+): string {
+  if (originalBytes <= 0) return "0% change"
+  const delta = currentBytes - originalBytes
+  const percent = Math.round((Math.abs(delta) / originalBytes) * 100)
+  if (delta < 0) return `↓ ${percent}% smaller`
+  if (delta > 0) return `↑ ${percent}% larger`
+  return "0% change"
+}
+
+export function downloadFilename(
+  originalFilename: string,
+  revision: number,
+  currentFormat: string,
+): string {
+  const basename = originalFilename.replace(/\.[^/.]+$/, "") || "image"
+  return `${basename}-r${revision}.${currentFormat.toLowerCase()}`
+}
+
+export function resolveDynamicFieldDefaults(
+  fields: readonly OperationField[],
+  session: ImageSessionResponse | null,
+): OperationField[] {
+  if (!session) return [...fields]
+  return fields.map((field) => {
+    if (
+      field.name === "width"
+      && (field.defaultValue === undefined || typeof field.defaultValue === "number")
+    ) {
+      return {
+        ...field,
+        defaultValue: session.current_width,
+        placeholder: `${session.current_width}`,
+      }
+    }
+    if (
+      field.name === "height"
+      && (field.defaultValue === undefined || typeof field.defaultValue === "number")
+    ) {
+      return {
+        ...field,
+        defaultValue: session.current_height,
+        placeholder: `${session.current_height}`,
+      }
+    }
+    return field
+  })
+}
+
+export function formatComparisonSummary({
+  origWidth,
+  origHeight,
+  origBytes,
+  origFormat,
+  currWidth,
+  currHeight,
+  currBytes,
+  currFormat,
+  revision,
+}: {
+  origWidth: number
+  origHeight: number
+  origBytes: number
+  origFormat: string
+  currWidth: number
+  currHeight: number
+  currBytes: number
+  currFormat: string
+  revision: number
+}): string {
+  const origMB = (origBytes / 1024 / 1024).toFixed(2)
+  const currMB = (currBytes / 1024 / 1024).toFixed(2)
+  if (revision === 0) {
+    return `${origWidth} × ${origHeight} px · ${origMB} MB ${origFormat.toUpperCase()}`
+  }
+  return `Original: ${origWidth} × ${origHeight} (${origMB} MB ${origFormat.toUpperCase()}) ➔ Current: ${currWidth} × ${currHeight} (${currMB} MB ${currFormat.toUpperCase()})`
+}
+
+export function isImageFile(file: File | undefined | null): file is File {
+  return Boolean(file && file.type.startsWith("image/"))
+}
+

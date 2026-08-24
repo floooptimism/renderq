@@ -5,12 +5,18 @@ import {
   buildOperationPayload,
   createRequestGenerationGuard,
   currentImageUrl,
+  downloadFilename,
+  formatByteSavings,
+  formatComparisonSummary,
   imageSelectionDisabled,
+  isImageFile,
   isActiveJobStatus,
   jobStatusFromSession,
   pollImageSessionUntilIdle,
   previewImageUrl,
+  resolveDynamicFieldDefaults,
 } from "./editor-state.ts"
+import type { ImageSessionResponse } from "./api.ts"
 
 test("builds a revisioned current-image URL", () => {
   assert.equal(
@@ -149,3 +155,72 @@ test("does not publish a stale session after polling is cancelled", async () => 
   await assert.rejects(polling, /image replaced/)
   assert.deepEqual(updates, [])
 })
+
+test("formats byte savings percentage correctly", () => {
+  assert.equal(formatByteSavings(1000, 250), "↓ 75% smaller")
+  assert.equal(formatByteSavings(1000, 1200), "↑ 20% larger")
+  assert.equal(formatByteSavings(1000, 1000), "0% change")
+})
+
+test("constructs download filename with revision and format", () => {
+  assert.equal(downloadFilename("hero.png", 2, "webp"), "hero-r2.webp")
+  assert.equal(
+    downloadFilename("photo.sample.jpeg", 0, "png"),
+    "photo.sample-r0.png",
+  )
+})
+
+test("populates dynamic dimension defaults from active session", () => {
+  const session: ImageSessionResponse = {
+    id: 1,
+    original_filename: "test.png",
+    original_width: 800,
+    original_height: 600,
+    original_format: "png",
+    original_mime_type: "image/png",
+    original_size_bytes: 10000,
+    current_width: 640,
+    current_height: 480,
+    current_format: "png",
+    current_mime_type: "image/png",
+    current_size_bytes: 8000,
+    revision: 1,
+    created_at: "2026-08-24T00:00:00Z",
+    updated_at: "2026-08-24T00:00:00Z",
+    originalImageUrl: "/images/1/original",
+    currentImageUrl: "/images/1/current?revision=1",
+  }
+  const fields = [
+    { name: "width", label: "Width", type: "number" as const },
+    { name: "height", label: "Height", type: "number" as const },
+  ]
+  const resolved = resolveDynamicFieldDefaults(fields, session)
+  assert.equal(resolved.find((f) => f.name === "width")?.defaultValue, 640)
+  assert.equal(resolved.find((f) => f.name === "height")?.defaultValue, 480)
+})
+
+test("formats comparison summary text with dimensions and size", () => {
+  const summary = formatComparisonSummary({
+    origWidth: 1000,
+    origHeight: 800,
+    origBytes: 500000,
+    origFormat: "png",
+    currWidth: 500,
+    currHeight: 400,
+    currBytes: 100000,
+    currFormat: "webp",
+    revision: 1,
+  })
+  assert.ok(summary.includes("1000 × 800"))
+  assert.ok(summary.includes("500 × 400"))
+})
+
+test("checks if a file is an image", () => {
+  const file = new File(["test"], "sample.png", { type: "image/png" })
+  assert.equal(isImageFile(file), true)
+  assert.equal(
+    isImageFile(new File(["txt"], "test.txt", { type: "text/plain" })),
+    false,
+  )
+})
+
